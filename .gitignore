@@ -1,0 +1,8 @@
+# compiled files
+*.exe
+*.o
+*.out
+build/
+__pycache__/
+# bara dataset (generator script se dobara ban jata hai)
+data/milk_data.csv
