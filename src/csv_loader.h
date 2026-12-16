@@ -1,45 +1,73 @@
-// csv_loader.h
-// CSV file ko padh ke vector<Record> mein daalta hai.
-// Yahan std::vector / std::string sirf I/O ke liye allowed hain (guidelines ke mutabiq).
+/**
+ * @file csv_loader.h
+ * @brief Reads the dataset CSV file into memory.
+ *
+ * Expected column order (first line is a header and is skipped):
+ *   animal_id, date, day_idx, morning_L, evening_L, fat_pct, snf_pct, breed, lactation_no
+ *
+ * The standard containers used here serve only for file parsing; they are not part of
+ * the data structures under comparison.
+ */
 #pragma once
+
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <vector>
 #include "record.h"
+using namespace std;
 
-inline uint8_t breedCode(const std::string& b) {
+/// Maps a breed name to its numeric code (see Record::breed).
+inline uint8_t breedCode(const string& b) {
     if (b == "Holstein")   return 0;
     if (b == "Sahiwal")    return 1;
     if (b == "Cholistani") return 2;
-    return 3; // Nili-Ravi
+    return 3;                                   // Nili-Ravi
 }
 
-// maxN = kitne records load karne hain (0 = sab). Benchmark mein N=10k,25k.. ke liye kaam aata hai.
-inline bool loadCSV(const std::string& path, std::vector<Record>& out, size_t maxN = 0) {
-    std::ifstream in(path);
-    if (!in) { std::cerr << "File nahi khuli: " << path << "\n"; return false; }
+/**
+ * @brief Loads records from a CSV file.
+ *
+ * @param path  Path to the CSV file.
+ * @param out   Receives the parsed records (appended).
+ * @param maxN  Maximum number of records to load; 0 loads the whole file.
+ *              Used by the benchmark to build inputs of size N = 10k, 25k, 50k, ...
+ * @return true if the file was opened, false otherwise.
+ */
+inline bool loadCSV(const string& path, vector<Record>& out, size_t maxN = 0) {
+    ifstream in(path);
+    if (!in) {
+        cerr << "Cannot open file: " << path << "\n";
+        return false;
+    }
 
-    std::string line;
-    std::getline(in, line);                      // pehli line (header) skip
+    string line;
+    getline(in, line);                          // skip the header line
 
-    while (std::getline(in, line)) {
-        if (maxN && out.size() >= maxN) break;
-        std::stringstream ss(line);
-        std::string f[9];
-        for (int i = 0; i < 9; i++) std::getline(ss, f[i], ',');
-        // columns: 0 animal_id, 1 date, 2 day_idx, 3 morning, 4 evening,
-        //          5 fat, 6 snf, 7 breed, 8 lactation_no
+    while (getline(in, line)) {
+        if (maxN != 0 && out.size() >= maxN) {
+            break;
+        }
+
+        // Split the line into 9 comma-separated fields.
+        stringstream ss(line);
+        string f[9];
+        for (int i = 0; i < 9; i++) {
+            getline(ss, f[i], ',');
+        }
+
+        // Field 1 (calendar date) is informational only; day_idx (field 2) is used instead.
         Record r;
-        r.animal_id    = std::stoi(f[0]);
-        r.day_idx      = std::stoi(f[2]);
-        r.morning_L    = std::stof(f[3]);
-        r.evening_L    = std::stof(f[4]);
-        r.fat_pct      = std::stof(f[5]);
-        r.snf_pct      = std::stof(f[6]);
+        r.animal_id    = stoi(f[0]);
+        r.day_idx      = stoi(f[2]);
+        r.morning_L    = stof(f[3]);
+        r.evening_L    = stof(f[4]);
+        r.fat_pct      = stof(f[5]);
+        r.snf_pct      = stof(f[6]);
         r.breed        = breedCode(f[7]);
-        r.lactation_no = (uint8_t)std::stoi(f[8]);
+        r.lactation_no = (uint8_t)stoi(f[8]);
+
         out.push_back(r);
     }
     return true;
