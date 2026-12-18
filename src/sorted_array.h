@@ -1,62 +1,56 @@
 /**
  * @file sorted_array.h
- * @brief Data structure 1: dynamic array kept sorted by key.
+ * @brief Data structure 1: array kept sorted by key.
  *
- * Invariant: data[0..count-1] is strictly increasing by key (no duplicates).
+ * The records are always stored in increasing key order, so binary search can be used.
  *
- * Complexity (n = number of records, k = records returned by a range query):
- *   find         O(log n)     binary search
- *   insert       O(n)         O(log n) search + shifting of the tail
- *                             (O(log n) when keys arrive in ascending order)
- *   remove       O(n)         O(log n) search + shifting of the tail
- *   rangeQuery   O(log n + k) binary search for the start, then a sequential scan
- *   space        O(n)         contiguous array, capacity doubles when full
- *
- * Implemented from scratch with a raw array; no standard container is used.
- * Instances must not be copied (the object owns its array).
+ * Complexity (n = records, k = records inside a range):
+ *   find        O(log n)        binary search
+ *   insert      O(n)            the records after the position must be shifted
+ *                               (no shifting if keys arrive in increasing order)
+ *   remove      O(n)            the records after the position must be shifted back
+ *   rangeQuery  O(log n + k)    binary search for the start, then read forward
+ *   space       O(n)
  */
 #pragma once
-
 #include <iostream>
-#include <string>
 #include "record.h"
 #include "record_store.h"
 using namespace std;
 
 class SortedArray : public RecordStore {
-
 private:
-    Record* data;       // Underlying storage.
-    int     count;      // Number of records currently stored.
-    int     capacity;   // Number of slots allocated.
+    Record* data;       // The array
+    int count;          // Records stored
+    int capacity;       // Size of the array
 
-    /// Doubles the capacity and copies the existing records (amortised O(1) per insert).
+    // The array is full: make a new one of double size and copy the records over.
     void grow() {
         int newCapacity = capacity * 2;
         Record* newData = new Record[newCapacity];
-
         for (int i = 0; i < count; i++) {
             newData[i] = data[i];
         }
-
         delete[] data;
         data = newData;
         capacity = newCapacity;
     }
 
     /**
-     * Binary search. Returns the smallest index i such that key(data[i]) >= target,
-     * or count if every stored key is smaller than target.
-     * All lookups, insertions and removals are built on this function.
+     * Binary search. Returns the first position whose key is >= target
+     * (or 'count' if all keys are smaller). Every other operation uses this function.
+     *
+     * Example: keys [10, 20, 30, 40, 50], target 30:
+     *   left=0 right=5 mid=2 -> key 30 is not < 30 -> right=2
+     *   left=0 right=2 mid=1 -> key 20 < 30        -> left=2
+     *   left=2 right=2 -> stop, position 2.
      */
     int lowerBound(long long target) {
         int left = 0;
         int right = count;
-
         while (left < right) {
             int mid = (left + right) / 2;
             comparisons++;
-
             if (keyOf(data[mid]) < target) {
                 left = mid + 1;
             } else {
@@ -67,8 +61,7 @@ private:
     }
 
 public:
-    /// Number of element moves performed by insert() and remove().
-    long long shifts;
+    long long shifts;   // Number of records moved by insert and remove
 
     SortedArray() {
         capacity = 16;
@@ -77,45 +70,38 @@ public:
         shifts = 0;
     }
 
-    ~SortedArray() override {
+    ~SortedArray() {
         delete[] data;
     }
 
-    string name() override { return "Sorted Array"; }
-    string extraInfo() override { return "shifts=" + to_string(shifts); }
-    int size() override { return count; }
+    const char* name() { return "Sorted Array"; }
+    int size() { return count; }
+    void printExtra() {
+        cout << "  Record shifts           : " << shifts << "  (records moved to make room for inserts)\n";
+    }
 
-    /**
-     * Inserts a record at its sorted position.
-     * Steps: locate the position, reject duplicates, grow if full,
-     * shift the tail one slot to the right, store the record.
-     */
-    bool insert(Record r) override {
+    // Finds the position, moves the later records one place to the right, stores the record.
+    bool insert(Record r) {
         long long key = keyOf(r);
         int pos = lowerBound(key);
 
         if (pos < count && keyOf(data[pos]) == key) {
-            return false;                       // duplicate key
+            return false;                       // key already exists
         }
-
         if (count == capacity) {
             grow();
         }
-
-        for (int i = count; i > pos; i--) {
+        for (int i = count; i > pos; i--) {     // shift to the right, last record first
             data[i] = data[i - 1];
             shifts++;
         }
-
         data[pos] = r;
         count++;
         return true;
     }
 
-    /// Binary-search lookup by key.
-    bool find(long long key, Record& result) override {
+    bool find(long long key, Record& result) {
         int pos = lowerBound(key);
-
         if (pos < count && keyOf(data[pos]) == key) {
             result = data[pos];
             return true;
@@ -123,32 +109,24 @@ public:
         return false;
     }
 
-    /// Removes a record and shifts the tail one slot to the left to close the gap.
-    bool remove(long long key) override {
+    // Finds the position and moves the later records one place to the left.
+    bool remove(long long key) {
         int pos = lowerBound(key);
         if (pos >= count || keyOf(data[pos]) != key) {
-            return false;                       // key not present
+            return false;                       // key does not exist
         }
-
         for (int i = pos; i < count - 1; i++) {
             data[i] = data[i + 1];
             shifts++;
         }
-
         count--;
         return true;
     }
 
-    /**
-     * Range query over [low, high] (both inclusive).
-     * Binary search finds the first candidate; records are then scanned sequentially
-     * until the key exceeds high.
-     * Example: 30-day history of animal 7 = rangeQuery(makeKey(7,71), makeKey(7,100), total).
-     */
-    int rangeQuery(long long low, long long high, double& total) override {
-        total = 0.0;
+    // Binary search finds the first record of the range, then the records are read forward.
+    int rangeQuery(long long low, long long high, double& total) {
+        total = 0;
         int found = 0;
-
         int i = lowerBound(low);
         while (i < count && keyOf(data[i]) <= high) {
             total = total + data[i].total();
@@ -158,12 +136,11 @@ public:
         return found;
     }
 
-    /// Allocated memory in megabytes (capacity, not just the used part).
-    double memoryMB() override {
+    double memoryMB() {
         return (double)capacity * sizeof(Record) / (1024.0 * 1024.0);
     }
 
-    /// Verifies the sortedness invariant (used by the unit tests).
+    // Used by the tests: checks that the keys are still in increasing order.
     bool isSorted() {
         for (int i = 1; i < count; i++) {
             if (keyOf(data[i - 1]) >= keyOf(data[i])) {
