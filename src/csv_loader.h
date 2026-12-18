@@ -1,46 +1,63 @@
-// csv_loader.h
-// CSV file ko padh ke vector<Record> mein daalta hai.
-// Yahan std::vector / std::string sirf I/O ke liye allowed hain (guidelines ke mutabiq).
+/**
+ * @file csv_loader.h
+ * @brief Reads the dataset file into an array of Records.
+ *
+ * File format (first line is a header and is skipped):
+ *   animal_id,day_idx,morning_L,evening_L,fat_pct,snf_pct,breed,lactation_no
+ *   1,0,10.54,8.62,3.76,8.48,0,1
+ */
 #pragma once
-#include <fstream>
 #include <iostream>
-#include <sstream>
+#include <fstream>
 #include <string>
-#include <vector>
 #include "record.h"
+using namespace std;
 
-inline uint8_t breedCode(const std::string& b) {
-    if (b == "Holstein")   return 0;
-    if (b == "Sahiwal")    return 1;
-    if (b == "Cholistani") return 2;
-    return 3; // Nili-Ravi
-}
-
-// maxN = kitne records load karne hain (0 = sab). Benchmark mein N=10k,25k.. ke liye kaam aata hai.
-inline bool loadCSV(const std::string& path, std::vector<Record>& out, size_t maxN = 0) {
-    std::ifstream in(path);
-    if (!in) { std::cerr << "File nahi khuli: " << path << "\n"; return false; }
-
-    std::string line;
-    std::getline(in, line);                      // pehli line (header) skip
-
-    while (std::getline(in, line)) {
-        if (maxN && out.size() >= maxN) break;
-        std::stringstream ss(line);
-        std::string f[9];
-        for (int i = 0; i < 9; i++) std::getline(ss, f[i], ',');
-        // columns: 0 animal_id, 1 date, 2 day_idx, 3 morning, 4 evening,
-        //          5 fat, 6 snf, 7 breed, 8 lactation_no
-        Record r;
-        r.animal_id    = std::stoi(f[0]);
-        r.day_idx      = std::stoi(f[2]);
-        r.morning_L    = std::stof(f[3]);
-        r.evening_L    = std::stof(f[4]);
-        r.fat_pct      = std::stof(f[5]);
-        r.snf_pct      = std::stof(f[6]);
-        r.breed        = breedCode(f[7]);
-        r.lactation_no = (uint8_t)std::stoi(f[8]);
-        out.push_back(r);
+/**
+ * Loads the records of the file into a new array.
+ *
+ * @param path   Path of the CSV file.
+ * @param count  Receives the number of records loaded.
+ * @param maxN   Maximum number of records to load (0 = the whole file).
+ * @return       The array (release it with delete[]), or NULL if the file cannot be opened.
+ */
+Record* loadCSV(const char* path, int& count, int maxN) {
+    count = 0;
+    ifstream file(path);
+    if (!file) {
+        cout << "Cannot open file: " << path << "\n";
+        return NULL;
     }
-    return true;
+
+    // Pass 1: count the data lines so the array can be allocated at the right size.
+    string line;
+    getline(file, line);                        // skip the header line
+    int lines = 0;
+    while (getline(file, line)) {
+        lines++;
+    }
+    if (maxN > 0 && lines > maxN) {
+        lines = maxN;
+    }
+    Record* data = new Record[lines];
+
+    // Pass 2: go back to the start and read the numbers. The commas are read into 'comma'.
+    file.clear();
+    file.seekg(0);
+    getline(file, line);                        // skip the header line again
+    char comma;
+    while (count < lines &&
+           file >> data[count].animal_id >> comma
+                >> data[count].day_idx >> comma
+                >> data[count].morning_L >> comma
+                >> data[count].evening_L >> comma
+                >> data[count].fat_pct >> comma
+                >> data[count].snf_pct >> comma
+                >> data[count].breed >> comma
+                >> data[count].lactation_no) {
+        count++;
+    }
+
+    file.close();
+    return data;
 }

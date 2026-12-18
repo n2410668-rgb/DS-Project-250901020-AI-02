@@ -1,25 +1,52 @@
-// record.h
-// Ek din ka ek janwar ka doodh record. Poore project mein yehi struct use hoga.
+/**
+ * @file record.h
+ * @brief The Record type and the search key shared by all data structures.
+ *
+ * One Record is one line of the dataset: the milk yield of one animal on one day.
+ */
 #pragma once
-#include <cstdint>
+#include <cstdlib>          // NULL, rand()
+using namespace std;
 
 struct Record {
-    int   animal_id;     // 1..150
-    int   day_idx;       // 0 = 2023-01-01, 1 = 2023-01-02, ...
-    float morning_L;     // subah ka doodh (liter)
-    float evening_L;     // shaam ka doodh (liter)
-    float fat_pct;
-    float snf_pct;
-    uint8_t breed;       // 0=Holstein 1=Sahiwal 2=Cholistani 3=Nili-Ravi
-    uint8_t lactation_no;
+    int   animal_id;        // Animal number (1..150)
+    int   day_idx;          // Days since 2023-01-01 (0..1094)
+    float morning_L;        // Morning milk in litres
+    float evening_L;        // Evening milk in litres
+    float fat_pct;          // Fat percentage
+    float snf_pct;          // Solids-not-fat percentage
+    int   breed;            // 0 = Holstein, 1 = Sahiwal, 2 = Cholistani, 3 = Nili-Ravi
+    int   lactation_no;     // Lactation number
 
-    float total() const { return morning_L + evening_L; }
+    // Total milk of the day.
+    float total() {
+        return morning_L + evening_L;
+    }
 };
 
-// Key = (animal_id, day_idx) ko ek hi number bana dete hain taake
-// teeno structures sirf ek integer compare/hash karein.
-// Example: animal 7, day 25  ->  7 * 10000 + 25 = 70025
-inline int64_t makeKey(int animal_id, int day_idx) {
-    return (int64_t)animal_id * 10000 + day_idx;
+/**
+ * Combines (animal_id, day_idx) into one number, so that every data structure
+ * only has to compare a single integer.
+ *
+ *     key = animal_id * 10000 + day_idx          e.g. animal 7, day 25 -> 70025
+ *
+ * day_idx is always below 10000, so two different (animal, day) pairs never give the
+ * same key. All days of one animal have consecutive keys, which makes
+ * "history of one animal" a range query.
+ */
+long long makeKey(int animal_id, int day_idx) {
+    return (long long)animal_id * 10000 + day_idx;
 }
-inline int64_t keyOf(const Record& r) { return makeKey(r.animal_id, r.day_idx); }
+
+// Key of a given record.
+long long keyOf(Record& r) {
+    return makeKey(r.animal_id, r.day_idx);
+}
+
+// Name of a breed code (see Record::breed).
+const char* breedName(int breed) {
+    if (breed == 0) return "Holstein";
+    if (breed == 1) return "Sahiwal";
+    if (breed == 2) return "Cholistani";
+    return "Nili-Ravi";
+}
