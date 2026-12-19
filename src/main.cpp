@@ -16,49 +16,15 @@
 #include <ctime>                // clock() for timing
 #include "csv_loader.h"
 #include "ui_helpers.h"
-#include "sorted_array.h"
-#include "linked_list.h"
-#include "bst.h"
+#include "benchmark.h"          // the three data structures, timing, shuffle and the benchmark
 using namespace std;
 
 const int BST_SORTED_LIMIT = 5000;      // a BST built from sorted data becomes very deep
 const int LIST_RANDOM_LIMIT = 20000;    // a linked list built from random data is very slow
 
 // ---------------------------------------------------------------------------
-// Helper functions
+// Helper functions (timing, shuffle and createStructure are in benchmark.h)
 // ---------------------------------------------------------------------------
-
-// Milliseconds passed since 'start'.
-double msSince(clock_t start) {
-    return (double)(clock() - start) * 1000.0 / CLOCKS_PER_SEC;
-}
-
-// Random number from 0 to n-1. rand() alone can be too small on Windows (max 32767),
-// so two calls are combined.
-int randomBelow(int n) {
-    long long big = (long long)rand() * 32768 + rand();
-    return (int)(big % n);
-}
-
-// Mixes the array into random order (Fisher-Yates). The seed is fixed, so the same
-// order is produced on every run.
-void shuffleRecords(Record* a, int n) {
-    srand(42);
-    for (int i = n - 1; i > 0; i--) {
-        int j = randomBelow(i + 1);
-        Record temp = a[i];
-        a[i] = a[j];
-        a[j] = temp;
-    }
-}
-
-// Creates an empty data structure: 1 = Sorted Array, 2 = Linked List, 3 = BST.
-RecordStore* createStructure(int choice) {
-    if (choice == 1) return new SortedArray();
-    if (choice == 2) return new LinkedList();
-    if (choice == 3) return new BST();
-    return NULL;
-}
 
 // True if a structure is selected and holds records; otherwise prints what to do.
 bool storeReady(RecordStore* store) {
@@ -297,6 +263,47 @@ void quickCompare(Record* data, int dataCount, int n) {
     delete[] input;
 }
 
+// Runs the benchmark workload on the selected structure, shows the result and saves it to a CSV file.
+void benchmarkMenu(Record* data, int dataCount, int structureChoice) {
+    int n = readIntInRange("How many records to use (1 to dataset size): ", 1, dataCount);
+    if (structureChoice == 2 && n > 50000) {
+        cout << "Note: the linked list needs a long time for this size (about a minute or more).\n";
+    }
+
+    Record* pool = new Record[dataCount];           // shuffled copy, so the records are a random sample
+    for (int i = 0; i < dataCount; i++) {
+        pool[i] = data[i];
+    }
+    shuffleRecords(pool, dataCount);
+
+    cout << "Running the benchmark on " << structureName(structureChoice) << " ... please wait.\n";
+    BenchResult res = runBenchmark(structureChoice, pool, n);
+    delete[] pool;
+
+    printTitle("BENCHMARK RESULT");
+    printLabel("Structure");          cout << structureName(structureChoice) << "\n";
+    printLabel("Records used");       cout << n << "\n";
+    cout << LINE << "\n";
+    cout << "  Operation\t\t\tTime (ms)\tKey comparisons\n";
+    cout << "  Build (insert N)\t\t" << round2(res.buildMs) << "\t\t" << res.buildCmp << "\n";
+    cout << "  10,000 lookups\t\t" << round2(res.lookupMs) << "\t\t" << res.lookupCmp << "\n";
+    cout << "  1,000 animal histories\t" << round2(res.historyMs) << "\t\t" << res.historyCmp << "\n";
+    cout << "  20 farm reports\t\t" << round2(res.reportMs) << "\t\t" << res.reportCmp << "\n";
+    cout << "  10,000 mixed operations\t" << round2(res.mixedMs) << "\t\t" << res.mixedCmp << "\n";
+    cout << "  5,000 deletes\t\t" << round2(res.deleteMs) << "\n";
+    cout << LINE << "\n";
+    printLabel("Structure memory");   cout << round2(res.structMB) << " MB\n";
+    printLabel("Peak RAM growth");    cout << round2(res.peakRamMB) << " MB  (approximate inside the menu)\n";
+
+    const char* file = "benchmarks/results/cli_results.csv";
+    if (appendCsvRow(file, res, 1)) {
+        printLabel("Saved to");       cout << file << "\n";
+    } else {
+        cout << "ERROR: could not write " << file << " (create the folder benchmarks/results first).\n";
+    }
+    cout << DOUBLE_LINE << "\n";
+}
+
 // ---------------------------------------------------------------------------
 // Main program
 // ---------------------------------------------------------------------------
@@ -367,8 +374,8 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        if (choice < 0 || choice > 13) {
-            cout << "ERROR: please choose a number from the menu (0 to 13).\n";
+        if (choice < 0 || choice > 14) {
+            cout << "ERROR: please choose a number from the menu (0 to 14).\n";
             continue;
         }
 
@@ -489,6 +496,13 @@ int main(int argc, char** argv) {
 
         } else if (choice == 11) {                          // statistics
             printStats(*store);
+
+        } else if (choice == 14) {                          // benchmark
+            if (data == NULL) {
+                cout << "ERROR: load the dataset first (option 1).\n";
+                continue;
+            }
+            benchmarkMenu(data, dataCount, structureChoice);
         }
     }
 

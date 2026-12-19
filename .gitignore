@@ -1,8 +1,22 @@
-# compiled files
+# compiled programs
 *.exe
 *.o
-*.out
-build/
+*.obj
+*.pdb
+*.ilk
+bench
+milk
+test_all
+test_sa
+
+# Visual Studio
+.vs/
+x64/
+Debug/
+Release/
+
+# Python
 __pycache__/
-# bara dataset (generator script se dobara ban jata hai)
+
+# the large generated dataset (create it with data_scripts/generate_milk_data.py)
 data/milk_data.csv
