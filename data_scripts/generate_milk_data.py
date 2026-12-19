@@ -20,6 +20,7 @@ output is reproducible.
 import argparse
 import csv
 import math
+import os
 import random
 
 NUM_ANIMALS = 150
@@ -90,6 +91,7 @@ def main():
     if args.shuffle:
         random.shuffle(rows)
 
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)   # create data/ if missing
     with open(args.out, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["animal_id", "day_idx", "morning_L", "evening_L",
