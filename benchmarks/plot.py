@@ -8,9 +8,13 @@ Usage (from the project folder):
     python benchmarks/plot.py
 
 Output (in benchmarks/results/):
-    summary.csv       average of every measurement
-    time_plots.png    time of every operation against N
-    memory_plot.png   memory against N
+    summary.csv           average of every measurement
+    time_plots.png        time of every operation against N
+    comparison_plots.png  key comparisons of every operation against N
+    memory_plot.png       memory against N
+
+Note: the timer of the C++ program (clock()) has a resolution of about 1 ms on Windows, so times
+near or below 1 ms are approximate. The key comparisons do not have this problem.
 """
 import csv
 import sys
@@ -23,6 +27,7 @@ INPUT = "benchmarks/results/results.csv"
 FOLDER = "benchmarks/results/"
 STRUCTURES = ["Sorted Array", "Linked List", "BST"]
 COLORS = {"Sorted Array": "tab:blue", "Linked List": "tab:red", "BST": "tab:green"}
+TIMER_FLOOR = 0.5       # times below the timer resolution are drawn at this height
 
 OPERATIONS = [
     ("build_ms", "Build (insert N records)"),
@@ -31,6 +36,14 @@ OPERATIONS = [
     ("report_ms", "20 farm reports"),
     ("mixed_ms", "10,000 mixed operations"),
     ("delete_ms", "5,000 deletes"),
+]
+
+COMPARISONS = [
+    ("build_comparisons", "Build (insert N records)"),
+    ("lookup_comparisons", "10,000 lookups"),
+    ("history_comparisons", "1,000 animal histories"),
+    ("report_comparisons", "20 farm reports"),
+    ("mixed_comparisons", "10,000 mixed operations"),
 ]
 
 
@@ -88,7 +101,7 @@ def main():
     for axis, (column, title) in zip(axes.flat, OPERATIONS):
         for s in STRUCTURES:
             xs = [n for n in sizes if (s, n) in data]
-            ys = [max(data[(s, n)][column], 0.001) for n in xs]
+            ys = [max(data[(s, n)][column], TIMER_FLOOR) for n in xs]
             axis.plot(xs, ys, marker="o", label=s, color=COLORS[s])
         axis.set_title(title)
         axis.set_xlabel("N (records)")
@@ -97,8 +110,28 @@ def main():
         axis.grid(True, alpha=0.3)
     axes[0][0].legend()
     figure.suptitle("Time of every operation against the number of records")
-    figure.tight_layout()
+    figure.text(0.5, 0.005, "Timer resolution is about 1 ms: values near or below 1 ms are approximate.",
+                ha="center", fontsize=8)
+    figure.tight_layout(rect=(0, 0.02, 1, 1))
     figure.savefig(FOLDER + "time_plots.png", dpi=150)
+
+    # comparison_plots.png: key comparisons (independent of the speed of the computer)
+    figure, axes = plt.subplots(2, 3, figsize=(15, 8))
+    for axis, (column, title) in zip(axes.flat, COMPARISONS):
+        for s in STRUCTURES:
+            xs = [n for n in sizes if (s, n) in data]
+            ys = [max(data[(s, n)][column], 1) for n in xs]
+            axis.plot(xs, ys, marker="o", label=s, color=COLORS[s])
+        axis.set_title(title)
+        axis.set_xlabel("N (records)")
+        axis.set_ylabel("key comparisons (log scale)")
+        axis.set_yscale("log")
+        axis.grid(True, alpha=0.3)
+    axes[0][0].legend()
+    axes[1][2].axis("off")
+    figure.suptitle("Key comparisons of every operation against the number of records")
+    figure.tight_layout()
+    figure.savefig(FOLDER + "comparison_plots.png", dpi=150)
 
     # memory_plot.png
     figure, axes = plt.subplots(1, 2, figsize=(11, 4))
@@ -116,7 +149,7 @@ def main():
     figure.tight_layout()
     figure.savefig(FOLDER + "memory_plot.png", dpi=150)
 
-    print("\nSaved: summary.csv, time_plots.png and memory_plot.png in benchmarks/results/")
+    print("\nSaved: summary.csv, time_plots.png, comparison_plots.png and memory_plot.png in benchmarks/results/")
 
 
 main()
